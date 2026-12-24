@@ -1,6 +1,4 @@
-# منشورات الإطلاق الجاهزة على LinkedIn (عربي + إنجليزي)
 
-## 1) النسخة العربية (جاهزة للنسخ والنشر)
 
 ليبيا ليست مجرد نفط… ليبيا بوابة أوروبا إلى وسط أفريقيا. 🌍🚢
 
@@ -20,14 +18,13 @@
 ✅ ملف **Excel RTL** من **7 أوراق** بمعادلات ديناميكية و**0 أخطاء**.
 ✅ تقرير تنفيذي فاخر (**5 صفحات PDF**).
 
-🔗 جرّب اللوحة التفاعلية مباشرة: [ضع رابط GitHub Pages أو Netlify هنا]
+🔗 جرّب اللوحة التفاعلية مباشرة: https://fiogy97.github.io/libya-logistics-corridor/#map-section 
 💻 المستودع الكامل: https://github.com/Fiogy97
 
 #DataAnalytics #BusinessIntelligence #Libya #Logistics #SQLServer #PowerBI #SupplyChain #Portfolio
 
 ---
 
-## 2) English Version (Ready for International Recruiters)
 
 Libya isn’t just an energy producer — it’s a strategic Mediterranean gateway linking Europe to Central Africa. 🌍🚢
 
@@ -46,7 +43,7 @@ Tech Stack & Deliverables:
 ✅ **7-Sheet Arabic RTL Excel Model** (0 formula errors, live 5-year NPV feasibility)
 ✅ **5-Page Executive PDF Report**
 
-🔗 Live Interactive Dashboard: [Paste your GitHub Pages / Netlify URL]
+🔗 Live Interactive Dashboard: (https://fiogy97.github.io/libya-logistics-corridor/#map-section)
 💻 GitHub: https://github.com/Fiogy97
 
 #DataAnalytics #BusinessIntelligence #SQLServer #SupplyChain #MaritimeLogistics #D3js #Libya #Portfolio
