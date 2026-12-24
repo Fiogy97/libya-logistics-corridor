@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Libya Logistics Corridor — Power BI Interactive Edition</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          abyss: '#030712',
+          pbiBg: '#060B17',
+          pbiCard: '#0B1120',
+          pbiBorder: '#1E293B',
+          cyanGlow: '#06B6D4',
+          mintGlow: '#10B981',
+          amberGlow: '#F59E0B',
+        },
+        fontFamily: {
+          cairo: ['Cairo', 'sans-serif'],
+          space: ['Space Grotesk', 'sans-serif'],
+        }
+      }
+    }
+  }
+</script>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: #030712;
+    color: #F8FAFC;
+    font-family: 'Cairo', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  .pbi-card {
+    background: #0B1120;
+    border: 1px solid #1E293B;
+    border-radius: 10px;
+    transition: border-color .2s ease, box-shadow .2s ease;
+  }
+  .pbi-card:hover {
+    border-color: rgba(6, 182, 212, 0.45);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
+  }
+  .pbi-tab {
+    border-top: 3px solid transparent;
+    transition: all .2s ease;
+  }
+  .pbi-tab.active {
+    background: #0B1120;
+    border-top-color: #F59E0B;
+    color: #FFFFFF;
+    font-weight: 800;
+  }
+  .slicer-btn {
+    border: 1px solid #1E293B;
+    background: #0F172A;
+    color: #CBD5E1;
+    transition: all .18s ease;
+  }
+  .slicer-btn:hover { border-color: #06B6D4; color: #FFFFFF; }
+  .slicer-btn.active {
+    background: linear-gradient(135deg, rgba(6,182,212,0.22), rgba(16,185,129,0.18));
+    border-color: #22D3EE;
+    color: #FFFFFF;
+    font-weight: 700;
+  }
+  .page-view { display: none; }
+  .page-view.active { display: block; animation: fadeIn .22s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  input[type="range"] { accent-color: #06B6D4; cursor: pointer; }
+  .map-tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(3, 7, 18, 0.94);
+    border: 1px solid #22D3EE;
+    color: #F8FAFC;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    display: none;
+    z-index: 20;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.6);
+  }
+  .ltr { direction: ltr; unicode-bidi: isolate; font-family: 'Space Grotesk', sans-serif; }
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: #030712; }
+  ::-webkit-scrollbar-thumb { background: #1E293B; border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: #06B6D4; }
+</style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+  <!-- ==================== POWER BI TOP CHROME BAR ==================== -->
+  <header class="bg-[#0B1120] border-b border-pbiBorder sticky top-0 z-40">
+    <div class="px-4 py-2 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <!-- Power BI style emblem -->
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amberGlow to-yellow-600 flex items-end justify-center gap-0.5 p-1.5 shadow">
+          <span class="w-1 h-2 bg-abyss rounded-sm"></span>
+          <span class="w-1 h-3.5 bg-abyss rounded-sm"></span>
+          <span class="w-1 h-5 bg-abyss rounded-sm"></span>
+        </div>
+        <div>
+          <div id="hdrTitle" class="text-sm font-extrabold text-white leading-tight">الممر اللوجستي الليبي — Power BI Interactive Edition</div>
+          <div id="hdrSub" class="text-[11px] text-slate-400">مؤيد مصطفى محمد فكرون • ماجستير المعلوماتية التجارية (MISIS)</div>
+        </div>
+      </div>
+
+      <!-- Power BI Ribbon Quick Actions -->
+      <div class="flex items-center gap-2 text-xs">
+        <span id="filterBadge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyanGlow/15 border border-cyanGlow/40 text-cyan-300 font-semibold">
+          <span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+          <span id="filterBadgeTxt">الفلتر: الكل</span>
+        </span>
+        <a id="btnBackSite" href="index.html" class="px-3 py-1.5 rounded-md bg-emerald-500/15 hover:bg-emerald-400 hover:text-abyss border border-emerald-400/40 text-emerald-300 font-semibold transition">← الموقع الرئيسي</a>
+        <button id="btnReset" onclick="resetFilters()" class="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold transition">إعادة ضبط</button>
+        <button id="btnLang" onclick="toggleLang()" class="px-3 py-1.5 rounded-md bg-cyanGlow/15 hover:bg-cyanGlow hover:text-abyss border border-cyanGlow/40 text-cyan-300 font-space font-bold transition">EN</button>
+        <button onclick="toggleFull()" class="hidden sm:inline-block px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold transition" title="Fullscreen">⛶</button>
+      </div>
+    </div>
+
+    <!-- Global Slicer Bar (Power BI Style) -->
+    <div class="px-4 py-2 bg-[#070D1B] border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span id="lblSlicer" class="text-slate-400 font-bold ml-1">تصفية نوع الميناء:</span>
+        <button data-type="ALL" onclick="setTypeFilter('ALL')" class="slicer-btn active px-3 py-1 rounded-md">الكل</button>
+        <button data-type="Core Hub" onclick="setTypeFilter('Core Hub')" class="slicer-btn px-3 py-1 rounded-md">موانئ محورية (Core)</button>
+        <button data-type="Energy" onclick="setTypeFilter('Energy')" class="slicer-btn px-3 py-1 rounded-md">موانئ طاقة</button>
+        <button data-type="Regional" onclick="setTypeFilter('Regional')" class="slicer-btn px-3 py-1 rounded-md">إقليمية</button>
+      </div>
+      <div class="flex items-center gap-2 text-[11px] text-slate-400">
+        <span class="w-2 h-2 rounded-full bg-mintGlow"></span>
+        <span id="lblSrcTop" class="ltr">IMF PortWatch 2025 • CBL Dec 2025 • UNCTAD Q3 2026</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE CANVAS ==================== -->
+  <main class="flex-1 p-3 sm:p-4 max-w-[1440px] w-full mx-auto">
+
+    <!-- ======== PAGE 1: EXECUTIVE OVERVIEW & MAP ======== -->
+    <section id="page-1" class="page-view active space-y-3">
+      <!-- Top KPI Strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="pbi-card p-3.5 border-r-4 border-r-cyanGlow">
+          <div id="kpi1Lbl" class="text-[11px] text-slate-400 font-bold">رحلات السفن (2025)</div>
+          <div id="kpiCalls" class="ltr text-2xl sm:text-3xl font-bold text-cyan-400 mt-1 text-right">2,818</div>
+          <div id="kpi1Sub" class="text-[11px] text-slate-400 mt-1">IMF PortWatch • 11 ميناءً ليبياً</div>
+        </div>
+        <div class="pbi-card p-3.5 border-r-4 border-r-mintGlow">
+          <div id="kpi2Lbl" class="text-[11px] text-slate-400 font-bold">صادرات ليبيا (2025)</div>
+          <div class="ltr text-2xl sm:text-3xl font-bold text-emerald-400 mt-1 text-right">187.38B LYD</div>
+          <div id="kpi2Sub" class="text-[11px] text-emerald-300 mt-1">+12.6% عن 2024 (166.42B)</div>
+        </div>
+        <div class="pbi-card p-3.5 border-r-4 border-r-amberGlow">
+          <div id="kpi3Lbl" class="text-[11px] text-slate-400 font-bold">الفائض التجاري (2025)</div>
+          <div class="ltr text-2xl sm:text-3xl font-bold text-amber-400 mt-1 text-right">+38.67B LYD</div>
+          <div id="kpi3Sub" class="text-[11px] text-slate-400 mt-1">الواردات: 148.71B د.ل</div>
+        </div>
+        <div class="pbi-card p-3.5 border-r-4 border-r-cyanGlow">
+          <div id="kpi4Lbl" class="text-[11px] text-slate-400 font-bold">مؤشر الربط البحري (LSCI)</div>
+          <div class="ltr text-2xl sm:text-3xl font-bold text-white mt-1 text-right">63.1</div>
+          <div id="kpi4Sub" class="text-[11px] text-slate-400 mt-1">الترتيب 80 / 178 • Q3 2026</div>
+        </div>
+      </div>
+
+      <!-- Main Grid: Map (7 cols) + Trade & Port Table (5 cols) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <!-- Map Visual -->
+        <div class="pbi-card p-3 lg:col-span-7 flex flex-col">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <h2 id="mapTitle" class="text-sm font-bold text-white">خريطة الممر اللوجستي التفاعلية (أوروبا ← ليبيا ← وسط أفريقيا)</h2>
+              <div id="mapSub" class="text-[11px] text-slate-400">اضغط على أي ميناء لتصفية الأرقام • حجم الدائرة = عدد رحلات 2025</div>
+            </div>
+            <span id="selectedPortPill" class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[11px] text-cyan-300 font-bold">كل الموانئ</span>
+          </div>
+          <div id="mapWrap" class="relative w-full h-[380px] rounded-lg overflow-hidden bg-[#040A16] border border-slate-800">
+            <div id="mapTip" class="map-tooltip"></div>
+            <svg id="pbiMapSvg" class="w-full h-full block" viewBox="0 0 760 440" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mt-2 text-[11px] text-slate-400">
+            <div class="flex items-center gap-3">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-cyanGlow"></span><span id="lgCore">محوري</span></span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amberGlow"></span><span id="lgEnergy">طاقة</span></span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-mintGlow"></span><span id="lgBench">مرجعي (طنجة)</span></span>
+            </div>
+            <span id="lgHint" class="text-cyan-300">خطوط مضيئة = مسارات بحرية وبرية رئيسية</span>
+          </div>
+        </div>
+
+        <!-- Right Column: Trade Chart + Compact Port Table -->
+        <div class="lg:col-span-5 flex flex-col gap-3">
+          <div class="pbi-card p-3">
+            <h3 id="tradeChartTitle" class="text-sm font-bold text-white mb-2">الميزان التجاري الليبي (مليار د.ل — CBL 2024–2025)</h3>
+            <div class="h-[185px] relative"><canvas id="chartTrade"></canvas></div>
+          </div>
+
+          <div class="pbi-card p-3 flex-1">
+            <div class="flex items-center justify-between mb-2">
+              <h3 id="portTblTitle" class="text-sm font-bold text-white">أبرز الموانئ (2025 PortWatch)</h3>
+              <span id="portTblHint" class="text-[10px] text-slate-400">انقر للتصفية</span>
+            </div>
+            <div class="overflow-y-auto max-h-[180px]">
+              <table class="w-full text-xs">
+                <thead class="text-cyan-300 border-b border-slate-700 text-[11px]">
+                  <tr>
+                    <th id="thPort" class="py-1.5 text-right">الميناء</th>
+                    <th id="thCalls" class="py-1.5 text-center">الرحلات</th>
+                    <th id="thShare" class="py-1.5 text-center">الحصة</th>
+                  </tr>
+                </thead>
+                <tbody id="portTableBody" class="divide-y divide-slate-800/70"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======== PAGE 2: VESSEL CALLS, GLOBAL INDICES & OVERLAND ======== -->
+    <section id="page-2" class="page-view space-y-3">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <!-- Vessel Calls Bar Chart -->
+        <div class="pbi-card p-3.5 lg:col-span-7">
+          <h2 id="p2BarTitle" class="text-sm font-bold text-white mb-1">رحلات السفن حسب الميناء الليبي (فعلي 2025 — الإجمالي 2,818)</h2>
+          <p id="p2BarSub" class="text-[11px] text-slate-400 mb-2">مصراتة تتصدر بـ 1,025 رحلة (36.4%) • الخمس سجّلت نمواً +15.6% سنوياً</p>
+          <div class="h-[270px] relative"><canvas id="chartCalls"></canvas></div>
+        </div>
+
+        <!-- Vessel Mix Donut -->
+        <div class="pbi-card p-3.5 lg:col-span-5">
+          <h2 id="p2DonutTitle" class="text-sm font-bold text-white mb-1">مزيج أنواع السفن الواصلة (2025)</h2>
+          <p id="p2DonutSub" class="text-[11px] text-slate-400 mb-2">الحاويات والناقلات تمثل نحو 59% من إجمالي الرحلات</p>
+          <div class="h-[270px] relative"><canvas id="chartMix"></canvas></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <!-- LPI & LSCI Cards -->
+        <div class="pbi-card p-3.5 lg:col-span-4 space-y-3">
+          <h3 id="p2IdxTitle" class="text-sm font-bold text-white">مؤشر الأداء اللوجستي العالمي (World Bank LPI 2023)</h3>
+          <div class="h-[145px] relative"><canvas id="chartLpi"></canvas></div>
+          <div class="grid grid-cols-2 gap-2 text-center text-xs">
+            <div class="p-2 rounded-lg bg-slate-900 border border-slate-800">
+              <div id="lpiCustLbl" class="text-slate-400 text-[10px]">الجمارك</div>
+              <div class="ltr text-lg font-bold text-amber-400">1.90 / 5</div>
+            </div>
+            <div class="p-2 rounded-lg bg-slate-900 border border-slate-800">
+              <div id="lpiInfraLbl" class="text-slate-400 text-[10px]">البنية التحتية</div>
+              <div class="ltr text-lg font-bold text-rose-400">1.70 / 5</div>
+            </div>
+          </div>
+          <div id="lpiNote" class="text-[11px] text-slate-400 text-center">الترتيب العالمي: <strong class="ltr text-white">137 / 138</strong> (الوسيط العالمي <span class="ltr">2.90</span>)</div>
+        </div>
+
+        <!-- Bilateral Connectivity -->
+        <div class="pbi-card p-3.5 lg:col-span-4">
+          <h3 id="p2BiTitle" class="text-sm font-bold text-white mb-2">أعلى الشركاء البحريين (Q1 2026)</h3>
+          <div class="h-[225px] relative"><canvas id="chartBilateral"></canvas></div>
+        </div>
+
+        <!-- Objective Overland Distance Comparison -->
+        <div class="pbi-card p-3.5 lg:col-span-4 flex flex-col justify-between">
+          <div>
+            <h3 id="p2RoadTitle" class="text-sm font-bold text-white mb-1">المقارنة البرية نحو نجامينا (تشاد)</h3>
+            <p id="p2RoadSub" class="text-[11px] text-slate-400 mb-3">المسار الليبي أطول برياً بنحو 1,050–1,190 كم، ما يجعل سرعة التخليص الجمركي شرطاً حاسماً.</p>
+            <div class="space-y-3">
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span id="rdLibya">مصراتة ← سبها ← نجامينا</span>
+                  <span class="ltr font-bold text-amber-400">~2,703 km</span>
+                </div>
+                <div class="w-full h-3.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full bg-gradient-to-r from-amberGlow to-cyanGlow" style="width:94%"></div>
+                </div>
+                <div id="rdLibyaSub" class="text-[10px] text-slate-400 mt-1">665 كم (مصراتة–سبها) + 2,038 كم (سبها–نجامينا)</div>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span id="rdDouala">دوالا (الكاميرون) ← نجامينا</span>
+                  <span class="ltr font-bold text-emerald-400">~1,513–1,651 km</span>
+                </div>
+                <div class="w-full h-3.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full bg-mintGlow" style="width:56%"></div>
+                </div>
+                <div id="rdDoualaSub" class="text-[10px] text-slate-400 mt-1">زمن القيادة المقدر نحو ~24 ساعة</div>
+              </div>
+            </div>
+          </div>
+          <div class="mt-3 p-2.5 rounded-lg bg-cyanGlow/10 border border-cyanGlow/30 text-[11px] text-cyan-200">
+            <strong id="benchTitle">معيار المقارنة الإقليمي:</strong> <span id="benchTxt">طنجة المتوسط (المغرب) ناول <strong class="ltr">11,106,164 TEU</strong> في 2025 (+8.4% YoY).</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======== PAGE 3: SABHA DRY PORT 5Y FINANCIAL SIMULATOR ======== -->
+    <section id="page-3" class="page-view space-y-3">
+      <div class="pbi-card p-3 bg-amberGlow/10 border-amberGlow/40 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+        <span id="dcfDisclaimer">⚠ افتراضات مالية استرشادية وليست بيانات مدققة — يمكنك تعديل متغيرات المحاكاة أدناه (Power BI What-If Parameters).</span>
+        <button onclick="resetDcf()" id="btnDcfReset" class="px-2.5 py-1 rounded bg-amberGlow/20 hover:bg-amberGlow hover:text-abyss text-amber-200 font-bold transition">القيم الافتراضية</button>
+      </div>
+
+      <!-- 4 KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="pbi-card p-3.5 border-r-4 border-r-cyanGlow">
+          <div id="dKpi1Lbl" class="text-[11px] text-slate-400 font-bold">التكلفة الرأسمالية (CAPEX)</div>
+          <div id="dKpiCapex" class="ltr text-2xl font-bold text-cyan-400 mt-1 text-right">$12.00M</div>
+        </div>
+        <div class="pbi-card p-3.5 border-r-4 border-r-mintGlow">
+          <div id="dKpi2Lbl" class="text-[11px] text-slate-400 font-bold">صافي التدفق السنوي</div>
+          <div id="dKpiNet" class="ltr text-2xl font-bold text-white mt-1 text-right">$3.70M</div>
+        </div>
+        <div class="pbi-card p-3.5 border-r-4 border-r-amberGlow">
+          <div id="dKpi3Lbl" class="text-[11px] text-slate-400 font-bold">فترة الاسترداد البسيطة</div>
+          <div id="dKpiPb" class="ltr text-2xl font-bold text-amber-400 mt-1 text-right">3.24 yrs</div>
+        </div>
+        <div class="pbi-card p-3.5 border-r-4 border-r-mintGlow">
+          <div id="dKpi4Lbl" class="text-[11px] text-slate-400 font-bold">صافي القيمة الحالية (5Y NPV)</div>
+          <div id="dKpiNpv" class="ltr text-2xl font-bold text-emerald-400 mt-1 text-right">+$2.03M</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <!-- Sliders -->
+        <div class="pbi-card p-4 lg:col-span-4 space-y-4">
+          <h3 id="whatIfTitle" class="text-sm font-bold text-white">متغيرات المحاكاة (What-If Parameters)</h3>
+          <div>
+            <div class="flex justify-between text-xs mb-1"><span id="sLblCapex">الاستثمار الأولي (CAPEX)</span><span id="sValCapex" class="ltr text-cyan-400 font-bold">$12.0M</span></div>
+            <input id="slCapex" type="range" min="6" max="25" step="0.5" value="12" oninput="calcDcf()" class="w-full">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1"><span id="sLblRev">الإيرادات / الوفورات السنوية</span><span id="sValRev" class="ltr text-emerald-400 font-bold">$4.8M</span></div>
+            <input id="slRev" type="range" min="2" max="10" step="0.2" value="4.8" oninput="calcDcf()" class="w-full">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1"><span id="sLblOpex">التشغيل السنوي (OPEX)</span><span id="sValOpex" class="ltr text-amber-400 font-bold">$1.1M</span></div>
+            <input id="slOpex" type="range" min="0.5" max="3.5" step="0.1" value="1.1" oninput="calcDcf()" class="w-full">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1"><span id="sLblRate">معدل الخصم (%)</span><span id="sValRate" class="ltr text-white font-bold">10%</span></div>
+            <input id="slRate" type="range" min="5" max="20" step="1" value="10" oninput="calcDcf()" class="w-full">
+          </div>
+          <div id="dcfVerdict" class="p-3 rounded-lg bg-mintGlow/15 border border-mintGlow/40 text-xs text-emerald-200 font-bold text-center">
+            المشروع مُجدٍ اقتصادياً عند معدل خصم 10%
+          </div>
+        </div>
+
+        <!-- DCF Combo Chart -->
+        <div class="pbi-card p-4 lg:col-span-8">
+          <h3 id="dcfChartTitle" class="text-sm font-bold text-white mb-2">التدفق النقدي السنوي مقابل القيمة الحالية التراكمية (مليون دولار)</h3>
+          <div class="h-[260px] relative"><canvas id="chartDcf"></canvas></div>
+        </div>
+      </div>
+
+      <!-- DCF Table -->
+      <div class="pbi-card p-3.5 overflow-x-auto">
+        <table class="w-full text-xs text-center">
+          <thead class="text-cyan-300 border-b border-slate-700">
+            <tr>
+              <th id="ctYr" class="py-2">السنة</th>
+              <th id="ctRev" class="py-2">الإيرادات</th>
+              <th id="ctOpex" class="py-2">التشغيل</th>
+              <th id="ctNet" class="py-2">صافي التدفق</th>
+              <th id="ctDf" class="py-2">معامل الخصم</th>
+              <th id="ctPv" class="py-2">القيمة الحالية (PV)</th>
+              <th id="ctCum" class="py-2">التراكمي المخصوم</th>
+            </tr>
+          </thead>
+          <tbody id="dcfTableBody" class="divide-y divide-slate-800/70 ltr"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ======== PAGE 4: STAR SCHEMA MODEL & DAX ======== -->
+    <section id="page-4" class="page-view space-y-3">
+      <div class="pbi-card p-4">
+        <h2 id="p4Title" class="text-sm font-bold text-white mb-1">معمارية نموذج البيانات (Power BI Star Schema Model View)</h2>
+        <p id="p4Sub" class="text-[11px] text-slate-400 mb-4">العلاقات المنفذة بين جداول الأبعاد (Dimensions) وجداول الحقائق (Facts)</p>
+
+        <div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-center text-xs">
+          <!-- DimPort -->
+          <div class="p-3 rounded-lg bg-[#0F172A] border-t-4 border-t-cyanGlow border border-slate-700">
+            <div class="font-space font-bold text-cyan-300 mb-1.5">DimPort</div>
+            <div class="text-[11px] text-slate-300 ltr space-y-0.5">
+              <div>🔑 PortID</div>
+              <div>PortNameAR / EN</div>
+              <div>PortType</div>
+              <div>Lat / Lon</div>
+            </div>
+          </div>
+
+          <div class="text-center font-space text-cyan-400 font-bold">1 ──▶ *</div>
+
+          <!-- FactVesselCalls2025 -->
+          <div class="p-3 rounded-lg bg-[#0F172A] border-t-4 border-t-mintGlow border border-slate-700">
+            <div class="font-space font-bold text-emerald-300 mb-1.5">FactVesselCalls2025</div>
+            <div class="text-[11px] text-slate-300 ltr space-y-0.5">
+              <div>🔗 PortID (FK)</div>
+              <div>🔗 Year (FK)</div>
+              <div>Calls2025 (2,818)</div>
+              <div>YoYGrowthPct</div>
+            </div>
+          </div>
+
+          <div class="text-center font-space text-amber-400 font-bold">* ◀── 1</div>
+
+          <!-- DimDate -->
+          <div class="p-3 rounded-lg bg-[#0F172A] border-t-4 border-t-amberGlow border border-slate-700">
+            <div class="font-space font-bold text-amber-300 mb-1.5">DimDate</div>
+            <div class="text-[11px] text-slate-300 ltr space-y-0.5">
+              <div>🔑 Year (2024–2030)</div>
+              <div>YearLabel</div>
+              <div>HorizonPhase</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DAX Measures Viewer -->
+      <div class="pbi-card p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 id="daxTitle" class="text-sm font-bold text-white">مقاييس DAX الأساسية المستخدمة في الداشبورد</h3>
+          <button onclick="copyDax()" id="btnCopyDax" class="px-3 py-1 rounded bg-cyanGlow/15 hover:bg-cyanGlow hover:text-abyss border border-cyanGlow/40 text-cyan-300 text-xs font-bold transition">نسخ DAX</button>
+        </div>
+        <pre id="daxCode" class="ltr text-left text-[12px] bg-[#040812] border border-slate-800 rounded-lg p-4 overflow-x-auto text-cyan-200 leading-relaxed">Total Vessel Calls 2025 = SUM(FactVesselCalls2025[Calls2025])
+
+Misrata Share % = DIVIDE(CALCULATE([Total Vessel Calls 2025], DimPort[PortID] = "LYMRA"), [Total Vessel Calls 2025], 0)
+
+Exports 2025 LYD B = CALCULATE(SUM(FactTrade[Value]), FactTrade[Year] = 2025, FactTrade[MetricKey] = "Exports")
+
+Trade Surplus 2025 LYD B = [Exports 2025 LYD B] - CALCULATE(SUM(FactTrade[Value]), FactTrade[Year] = 2025, FactTrade[MetricKey] = "Imports")
+
+UNCTAD LSCI Q3 2026 = CALCULATE(AVERAGE(FactGlobalIndices[Value]), FactGlobalIndices[IndexName] = "UNCTAD LSCI")
+
+World Bank LPI Overall = CALCULATE(AVERAGE(FactGlobalIndices[Value]), FactGlobalIndices[IndexName] = "World Bank LPI", FactGlobalIndices[Category] = "Overall")
+
+Dry Port 5Y NPV USD = SUM(FactDryPortCF[PresentValueUSD])</pre>
+      </div>
+
+      <!-- Author Card -->
+      <div class="pbi-card p-4 flex flex-wrap items-center justify-between gap-3 border-r-4 border-r-mintGlow">
+        <div>
+          <div id="authName" class="text-base font-extrabold text-white">مؤيد مصطفى محمد فكرون</div>
+          <div id="authRole" class="text-xs text-cyan-300 mt-0.5">محلل بيانات وذكاء أعمال | ماجستير المعلوماتية التجارية بمرتبة الشرف (MISIS)</div>
+        </div>
+        <div class="ltr flex flex-wrap gap-3 text-xs text-slate-300">
+          <a href="mailto:moaiedfakroun97@gmail.com" class="hover:text-cyan-300">moaiedfakroun97@gmail.com</a>
+          <a href="https://wa.me/218936097430" target="_blank" class="hover:text-emerald-300">+218 93 609 7430</a>
+          <a href="https://github.com/Fiogy97" target="_blank" class="text-cyan-400 font-bold hover:underline">github.com/Fiogy97 ↗</a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== POWER BI BOTTOM PAGE TABS BAR ==================== -->
+  <footer class="bg-[#070D1B] border-t border-pbiBorder sticky bottom-0 z-40">
+    <div class="max-w-[1440px] mx-auto px-2 flex items-center justify-between overflow-x-auto">
+      <div class="flex items-center">
+        <button data-page="1" onclick="switchPage(1)" class="pbi-tab active px-4 py-2.5 text-xs text-slate-300 whitespace-nowrap">1. النظرة التنفيذية والخريطة</button>
+        <button data-page="2" onclick="switchPage(2)" class="pbi-tab px-4 py-2.5 text-xs text-slate-300 whitespace-nowrap">2. حركة السفن والربط العالمي</button>
+        <button data-page="3" onclick="switchPage(3)" class="pbi-tab px-4 py-2.5 text-xs text-slate-300 whitespace-nowrap">3. الجدوى المالية (سبها)</button>
+        <button data-page="4" onclick="switchPage(4)" class="pbi-tab px-4 py-2.5 text-xs text-slate-300 whitespace-nowrap">4. نموذج البيانات (DAX)</button>
+      </div>
+      <div class="hidden md:flex items-center gap-2 px-3 text-[11px] text-slate-500 ltr">
+        <span>Pages: 4</span> • <span>Scale: Fit</span>
+      </div>
+    </div>
+  </footer>
+
+<script>
+// ============ VERIFIED DATA ============
+const PORTS = [
+  { id:'LYMRA', ar:'مصراتة (المنطقة الحرة)', en:'Misrata (MFZ)', type:'Core Hub', lat:32.37, lon:15.22, calls:1025, color:'#06B6D4' },
+  { id:'LYBEN', ar:'بنغازي (جوليانا)', en:'Benghazi', type:'Core Hub', lat:32.12, lon:20.07, calls:567, color:'#06B6D4' },
+  { id:'LYTIP', ar:'طرابلس', en:'Tripoli', type:'Core Hub', lat:32.90, lon:13.18, calls:419, color:'#06B6D4' },
+  { id:'LYKHO', ar:'الخمس', en:'Al-Khums', type:'Core Hub', lat:32.65, lon:14.27, calls:237, color:'#06B6D4', note:'+15.6% YoY' },
+  { id:'LYZAW', ar:'الزاوية', en:'Az Zawiyah', type:'Energy', lat:32.77, lon:12.72, calls:233, color:'#F59E0B' },
+  { id:'LYTOB', ar:'مرسى طبرق', en:'Marsa Tobruk', type:'Regional', lat:32.07, lon:23.97, calls:137, color:'#94A3B8' },
+  { id:'LYZUE', ar:'الزويتينة', en:'Ez Zueitina', type:'Energy', lat:30.85, lon:20.03, calls:61, color:'#F59E0B' },
+  { id:'LYMLT', ar:'مليتة', en:'Mellitah', type:'Energy', lat:32.85, lon:12.23, calls:55, color:'#F59E0B' },
+  { id:'LYOTH', ar:'موانئ أخرى', en:'Other Ports', type:'Regional', lat:31.20, lon:16.58, calls:84, color:'#64748B' }
+];
+const BENCH = { id:'MAPTM', ar:'طنجة المتوسط (مرجعي)', en:'Tanger Med (Benchmark)', lat:35.88, lon:-5.50, color:'#10B981' };
+const TOTAL_CALLS = 2818;
+
+let state = { lang:'ar', page:1, typeFilter:'ALL', selectedPort:null };
+let charts = {};
+
+function switchPage(p) {
+  state.page = p;
+  document.querySelectorAll('.page-view').forEach(el => el.classList.remove('active'));
+  document.getElementById('page-' + p).classList.add('active');
+  document.querySelectorAll('.pbi-tab').forEach(b => b.classList.toggle('active', Number(b.dataset.page) === p));
+  setTimeout(() => { Object.values(charts).forEach(c => c && c.resize()); }, 60);
+}
+
+function setTypeFilter(t) {
+  state.typeFilter = t;
+  state.selectedPort = null;
+  document.querySelectorAll('.slicer-btn').forEach(b => b.classList.toggle('active', b.dataset.type === t));
+  updateCrossFilter();
+}
+
+function selectPort(id) {
+  state.selectedPort = (state.selectedPort === id) ? null : id;
+  updateCrossFilter();
+}
+
+function resetFilters() {
+  state.typeFilter = 'ALL';
+  state.selectedPort = null;
+  document.querySelectorAll('.slicer-btn').forEach(b => b.classList.toggle('active', b.dataset.type === 'ALL'));
+  updateCrossFilter();
+}
+
+function getFilteredPorts() {
+  let list = PORTS;
+  if (state.typeFilter !== 'ALL') list = list.filter(p => p.type === state.typeFilter);
+  return list;
+}
+
+function updateCrossFilter() {
+  const isEn = state.lang === 'en';
+  const filtered = getFilteredPorts();
+  const activePorts = state.selectedPort ? filtered.filter(p => p.id === state.selectedPort) : filtered;
+  const sumCalls = activePorts.reduce((s, p) => s + p.calls, 0);
+  document.getElementById('kpiCalls').textContent = sumCalls.toLocaleString('en-US');
+
+  const sel = state.selectedPort ? PORTS.find(p => p.id === state.selectedPort) : null;
+  document.getElementById('selectedPortPill').textContent = sel
+    ? (isEn ? sel.en : sel.ar)
+    : (state.typeFilter === 'ALL' ? (isEn ? 'All Ports' : 'كل الموانئ') : state.typeFilter);
+  document.getElementById('filterBadgeTxt').textContent = (isEn ? 'Filter: ' : 'الفلتر: ') + document.getElementById('selectedPortPill').textContent;
+
+  renderPortTable(filtered);
+  if (window._updateMapHighlight) window._updateMapHighlight();
+}
+
+function renderPortTable(list) {
+  const isEn = state.lang === 'en';
+  const tbody = document.getElementById('portTableBody');
+  tbody.innerHTML = list.map(p => {
+    const active = state.selectedPort === p.id;
+    const pct = ((p.calls / TOTAL_CALLS) * 100).toFixed(1) + '%';
+    return `<tr onclick="selectPort('${p.id}')" class="cursor-pointer transition ${active ? 'bg-cyanGlow/20 text-white font-bold' : 'hover:bg-slate-800/70 text-slate-200'}">
+      <td class="py-1.5 px-1 text-right">${isEn ? p.en : p.ar}</td>
+      <td class="py-1.5 text-center ltr font-semibold text-cyan-300">${p.calls.toLocaleString('en-US')}</td>
+      <td class="py-1.5 text-center ltr text-slate-400">${pct}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ============ D3 + TOPOJSON MAP ============
+async function initMap() {
+  const svg = d3.select('#pbiMapSvg');
+  const W = 760, H = 440;
+  const proj = d3.geoMercator().center([12, 26]).scale(420).translate([W/2 + 20, H/2 + 25]);
+  const path = d3.geoPath().projection(proj);
+  const g = svg.append('g');
+
+  // Graticule
+  g.append('path').datum(d3.geoGraticule10()).attr('d', path).attr('fill','none').attr('stroke','rgba(148,163,184,0.08)').attr('stroke-width',0.6);
+
+  try {
+    const topo = await d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json');
+    const countries = topojson.feature(topo, topo.objects.countries).features;
+    g.selectAll('path.c')
+      .data(countries)
+      .enter().append('path')
+      .attr('d', path)
+      .attr('fill', d => d.id === '434' ? 'rgba(6,182,212,0.22)' : '#0D1729')
+      .attr('stroke', d => d.id === '434' ? '#22D3EE' : '#1E293B')
+      .attr('stroke-width', d => d.id === '434' ? 1.5 : 0.6);
+  } catch (e) {
+    console.warn('Map fallback:', e);
+  }
+
+  // Corridors
+  const corridors = [
+    { from:[5.37, 43.30], to:[15.22, 32.37], color:'#06B6D4', dash:'none' }, // Marseille -> Misrata
+    { from:[8.94, 44.41], to:[13.18, 32.90], color:'#06B6D4', dash:'none' }, // Genoa -> Tripoli
+    { from:[23.64, 37.94], to:[20.07, 32.12], color:'#06B6D4', dash:'none' }, // Piraeus -> Benghazi
+    { from:[-0.38, 39.47], to:[14.27, 32.65], color:'#22D3EE', dash:'none' }, // Valencia -> Al-Khums
+    { from:[15.22, 32.37], to:[14.43, 27.04], color:'#10B981', dash:'4,3' },  // Misrata -> Sabha
+    { from:[14.43, 27.04], to:[15.05, 12.13], color:'#10B981', dash:'4,3' },  // Sabha -> N'Djamena
+  ];
+  corridors.forEach(c => {
+    const line = { type:'LineString', coordinates:[c.from, c.to] };
+    g.append('path').datum(line).attr('d', path)
+      .attr('fill','none').attr('stroke',c.color).attr('stroke-width',1.8)
+      .attr('stroke-opacity',0.75).attr('stroke-dasharray',c.dash);
+  });
+
+  // Ports circles
+  const rScale = d3.scaleSqrt().domain([50, 1100]).range([4, 15]);
+  const tip = d3.select('#mapTip');
+  const nodes = g.selectAll('circle.port')
+    .data([...PORTS, BENCH])
+    .enter().append('circle')
+    .attr('cx', d => proj([d.lon, d.lat])[0])
+    .attr('cy', d => proj([d.lon, d.lat])[1])
+    .attr('r', d => d.id === 'MAPTM' ? 8 : rScale(d.calls))
+    .attr('fill', d => d.color)
+    .attr('fill-opacity', 0.85)
+    .attr('stroke', '#FFFFFF')
+    .attr('stroke-width', 1.2)
+    .style('cursor','pointer')
+    .on('mouseenter', function(ev, d) {
+      const isEn = state.lang === 'en';
+      const txt = d.id === 'MAPTM'
+        ? `<strong>${isEn ? d.en : d.ar}</strong><br>11,106,164 TEU (2025)`
+        : `<strong>${isEn ? d.en : d.ar}</strong><br>${isEn ? 'Calls 2025:' : 'رحلات 2025:'} <span class="ltr">${d.calls.toLocaleString('en-US')}</span>${d.note ? '<br>'+d.note : ''}`;
+      tip.html(txt).style('display','block');
+    })
+    .on('mousemove', function(ev) {
+      const wrap = document.getElementById('mapWrap').getBoundingClientRect();
+      tip.style('left', (ev.clientX - wrap.left + 12) + 'px').style('top', (ev.clientY - wrap.top - 10) + 'px');
+    })
+    .on('mouseleave', () => tip.style('display','none'))
+    .on('click', (ev, d) => { if (d.id !== 'MAPTM') selectPort(d.id); });
+
+  window._updateMapHighlight = () => {
+    const allowed = new Set(getFilteredPorts().map(p => p.id));
+    nodes.attr('fill-opacity', d => {
+      if (d.id === 'MAPTM') return 0.9;
+      if (state.selectedPort) return d.id === state.selectedPort ? 1 : 0.18;
+      return allowed.has(d.id) ? 0.88 : 0.15;
+    }).attr('stroke-width', d => d.id === state.selectedPort ? 2.5 : 1.1);
+  };
+}
+
+// ============ CHARTS ============
+function initCharts() {
+  Chart.defaults.color = '#94A3B8';
+  Chart.defaults.font.family = 'Cairo, sans-serif';
+
+  charts.trade = new Chart(document.getElementById('chartTrade'), {
+    type: 'bar',
+    data: {
+      labels: ['صادرات 2024', 'صادرات 2025', 'واردات 2025', 'فائض 2025'],
+      datasets: [{
+        data: [166.415, 187.384, 148.714, 38.670],
+        backgroundColor: ['#0284C7', '#10B981', '#3B82F6', '#F59E0B'],
+        borderRadius: 6
+      }]
+    },
+    options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display:false } }, scales:{ y:{ grid:{ color:'#1E293B' } }, x:{ grid:{ display:false } } } }
+  });
+
+  charts.calls = new Chart(document.getElementById('chartCalls'), {
+    type: 'bar',
+    data: {
+      labels: PORTS.map(p => p.ar),
+      datasets: [{
+        data: PORTS.map(p => p.calls),
+        backgroundColor: ['#06B6D4','#10B981','#3B82F6','#F59E0B','#64748B','#475569','#334155','#334155','#1E293B'],
+        borderRadius: 5
+      }]
+    },
+    options: {
+      indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:false } },
+      scales:{ x:{ grid:{ color:'#1E293B' } }, y:{ grid:{ display:false } } }
+    }
+  });
+
+  charts.mix = new Chart(document.getElementById('chartMix'), {
+    type: 'doughnut',
+    data: {
+      labels: ['حاويات (31%)', 'ناقلات (28%)', 'بضائع عامة (20%)', 'صب جاف (16%)', 'Ro-Ro (4%)'],
+      datasets: [{
+        data: [885, 789, 576, 442, 126],
+        backgroundColor: ['#06B6D4','#F59E0B','#3B82F6','#64748B','#10B981'],
+        borderColor: '#0B1120', borderWidth: 2
+      }]
+    },
+    options: { responsive:true, maintainAspectRatio:false, cutout:'62%', plugins:{ legend:{ position:'bottom', labels:{ color:'#CBD5E1', boxWidth:12 } } } }
+  });
+
+  charts.lpi = new Chart(document.getElementById('chartLpi'), {
+    type: 'doughnut',
+    data: {
+      labels: ['LPI', 'Gap'],
+      datasets: [{ data: [1.90, 3.10], backgroundColor: ['#F59E0B', '#1E293B'], borderWidth: 0 }]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      rotation:-90, circumference:180, cutout:'74%',
+      plugins:{ legend:{ display:false }, tooltip:{ enabled:false } }
+    },
+    plugins: [{
+      id:'lpiCenter',
+      afterDraw(c) {
+        const { ctx, chartArea } = c;
+        ctx.save();
+        ctx.fillStyle = '#FBBF24';
+        ctx.font = 'bold 26px Space Grotesk';
+        ctx.textAlign = 'center';
+        ctx.fillText('1.90 / 5', (chartArea.left + chartArea.right)/2, chartArea.bottom - 14);
+        ctx.restore();
+      }
+    }]
+  });
+
+  charts.bilateral = new Chart(document.getElementById('chartBilateral'), {
+    type: 'bar',
+    data: {
+      labels: ['إسبانيا', 'إيطاليا', 'فرنسا', 'الهند', 'الإمارات', 'مصر'],
+      datasets: [{ data: [0.378, 0.369, 0.369, 0.362, 0.361, 0.361], backgroundColor:'#06B6D4', borderRadius:5 }]
+    },
+    options: { indexAxis:'y', responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display:false } }, scales:{ x:{ min:0.34, max:0.39, grid:{ color:'#1E293B' } }, y:{ grid:{ display:false } } } }
+  });
+
+  charts.dcf = new Chart(document.getElementById('chartDcf'), {
+    type: 'bar',
+    data: {
+      labels: ['Y0','Y1','Y2','Y3','Y4','Y5'],
+      datasets: [
+        { type:'bar', label:'Net Cash Flow ($M)', data:[-12,3.7,3.7,3.7,3.7,3.7], backgroundColor: ctx => ctx.raw < 0 ? '#EF4444' : '#06B6D4', borderRadius:5 },
+        { type:'line', label:'Cumulative PV ($M)', data:[-12,-8.64,-5.58,-2.80,-0.27,2.03], borderColor:'#10B981', backgroundColor:'#10B981', tension:0.25, borderWidth:2.5 }
+      ]
+    },
+    options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{ labels:{ color:'#CBD5E1' } } }, scales:{ y:{ grid:{ color:'#1E293B' } }, x:{ grid:{ display:false } } } }
+  });
+}
+
+// ============ LIVE DCF SIMULATOR ============
+function calcDcf() {
+  const capex = Number(document.getElementById('slCapex').value);
+  const rev = Number(document.getElementById('slRev').value);
+  const opex = Number(document.getElementById('slOpex').value);
+  const rate = Number(document.getElementById('slRate').value) / 100;
+  const net = rev - opex;
+  const pb = net > 0 ? capex / net : Infinity;
+
+  document.getElementById('sValCapex').textContent = `$${capex.toFixed(1)}M`;
+  document.getElementById('sValRev').textContent = `$${rev.toFixed(1)}M`;
+  document.getElementById('sValOpex').textContent = `$${opex.toFixed(1)}M`;
+  document.getElementById('sValRate').textContent = `${Math.round(rate*100)}%`;
+
+  let cum = 0;
+  const barData = [], lineData = [], rows = [];
+  for (let y = 0; y <= 5; y++) {
+    const cf = y === 0 ? -capex : net;
+    const df = 1 / Math.pow(1 + rate, y);
+    const pv = cf * df;
+    cum += pv;
+    barData.push(Number(cf.toFixed(2)));
+    lineData.push(Number(cum.toFixed(2)));
+    rows.push(`<tr>
+      <td class="py-1.5 font-bold text-white">Y${y}</td>
+      <td class="py-1.5">${y===0 ? '-' : '$'+rev.toFixed(2)+'M'}</td>
+      <td class="py-1.5">${y===0 ? '-' : '$'+opex.toFixed(2)+'M'}</td>
+      <td class="py-1.5 ${cf<0?'text-rose-400':'text-cyan-300'}">${cf<0?'-':''}$${Math.abs(cf).toFixed(2)}M</td>
+      <td class="py-1.5 text-slate-400">${df.toFixed(3)}</td>
+      <td class="py-1.5 ${pv<0?'text-rose-400':'text-emerald-300'}">${pv<0?'-':''}$${Math.abs(pv).toFixed(2)}M</td>
+      <td class="py-1.5 font-bold ${cum<0?'text-amber-300':'text-emerald-400'}">${cum<0?'-':''}$${Math.abs(cum).toFixed(2)}M</td>
+    </tr>`);
+  }
+
+  document.getElementById('dKpiCapex').textContent = `$${capex.toFixed(2)}M`;
+  document.getElementById('dKpiNet').textContent = `$${net.toFixed(2)}M`;
+  document.getElementById('dKpiPb').textContent = isFinite(pb) ? `${pb.toFixed(2)} yrs` : 'N/A';
+  const npvEl = document.getElementById('dKpiNpv');
+  npvEl.textContent = `${cum>=0?'+':'-'}$${Math.abs(cum).toFixed(2)}M`;
+  npvEl.className = `ltr text-2xl font-bold mt-1 text-right ${cum>=0?'text-emerald-400':'text-rose-400'}`;
+
+  const isEn = state.lang === 'en';
+  document.getElementById('dcfVerdict').textContent = cum >= 0
+    ? (isEn ? `Feasible at ${Math.round(rate*100)}% discount rate (NPV > 0)` : `المشروع مُجدٍ اقتصادياً عند معدل خصم ${Math.round(rate*100)}%`)
+    : (isEn ? `Negative NPV at ${Math.round(rate*100)}% discount — adjust assumptions` : `صافي قيمة حالية سالب عند ${Math.round(rate*100)}% — راجع الافتراضات`);
+
+  document.getElementById('dcfTableBody').innerHTML = rows.join('');
+  if (charts.dcf) {
+    charts.dcf.data.datasets[0].data = barData;
+    charts.dcf.data.datasets[1].data = lineData;
+    charts.dcf.update();
+  }
+}
+
+function resetDcf() {
+  document.getElementById('slCapex').value = 12;
+  document.getElementById('slRev').value = 4.8;
+  document.getElementById('slOpex').value = 1.1;
+  document.getElementById('slRate').value = 10;
+  calcDcf();
+}
+
+function copyDax() {
+  navigator.clipboard.writeText(document.getElementById('daxCode').textContent).then(() => {
+    const b = document.getElementById('btnCopyDax');
+    const old = b.textContent;
+    b.textContent = state.lang === 'en' ? 'Copied ✓' : 'تم النسخ ✓';
+    setTimeout(() => b.textContent = old, 1800);
+  });
+}
+
+function toggleFull() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+  else document.exitFullscreen?.();
+}
+
+// ============ FULL AR / EN TOGGLE ============
+function toggleLang() {
+  state.lang = state.lang === 'ar' ? 'en' : 'ar';
+  const en = state.lang === 'en';
+  document.documentElement.lang = state.lang;
+  document.documentElement.dir = en ? 'ltr' : 'rtl';
+  document.getElementById('btnLang').textContent = en ? 'AR' : 'EN';
+  const t = (id, enTxt, arTxt) => { const el = document.getElementById(id); if (el) el.textContent = en ? enTxt : arTxt; };
+
+  t('hdrTitle', 'Libya Logistics Corridor — Power BI Interactive Edition', 'الممر اللوجستي الليبي — Power BI Interactive Edition');
+  t('hdrSub', 'Muayid Mustafa Fakroun • MSc Business Informatics (MISIS)', 'مؤيد مصطفى محمد فكرون • ماجستير المعلوماتية التجارية (MISIS)');
+  t('btnReset', 'Reset Filters', 'إعادة ضبط');
+  t('btnBackSite', '← Main Website', '← الموقع الرئيسي');
+  t('lblSlicer', 'Port Type Slicer:', 'تصفية نوع الميناء:');
+  t('kpi1Lbl', 'Vessel Calls (2025)', 'رحلات السفن (2025)');
+  t('kpi1Sub', 'IMF PortWatch • 11 Libyan Ports', 'IMF PortWatch • 11 ميناءً ليبياً');
+  t('kpi2Lbl', 'Libya Exports (2025)', 'صادرات ليبيا (2025)');
+  t('kpi2Sub', '+12.6% vs 2024 (166.42B)', '+12.6% عن 2024 (166.42B)');
+  t('kpi3Lbl', 'Trade Surplus (2025)', 'الفائض التجاري (2025)');
+  t('kpi3Sub', 'Imports: 148.71B LYD', 'الواردات: 148.71B د.ل');
+  t('kpi4Lbl', 'Connectivity Index (LSCI)', 'مؤشر الربط البحري (LSCI)');
+  t('kpi4Sub', 'Rank 80 / 178 • Q3 2026', 'الترتيب 80 / 178 • Q3 2026');
+  t('mapTitle', 'Interactive Corridor Map (Europe → Libya → Central Africa)', 'خريطة الممر اللوجستي التفاعلية (أوروبا ← ليبيا ← وسط أفريقيا)');
+  t('mapSub', 'Click any port to cross-filter • Bubble size = 2025 calls', 'اضغط على أي ميناء لتصفية الأرقام • حجم الدائرة = عدد رحلات 2025');
+  t('tradeChartTitle', 'Libya Foreign Trade (Billion LYD — CBL 2024–2025)', 'الميزان التجاري الليبي (مليار د.ل — CBL 2024–2025)');
+  t('portTblTitle', 'Key Libyan Ports (2025 PortWatch)', 'أبرز الموانئ (2025 PortWatch)');
+  t('thPort', 'Port', 'الميناء'); t('thCalls', 'Calls', 'الرحلات'); t('thShare', 'Share', 'الحصة');
+  t('p2BarTitle', '2025 Vessel Calls by Libyan Port (Total 2,818)', 'رحلات السفن حسب الميناء الليبي (فعلي 2025 — الإجمالي 2,818)');
+  t('p2DonutTitle', 'Vessel Type Mix (2025)', 'مزيج أنواع السفن الواصلة (2025)');
+  t('p2IdxTitle', 'Logistics Performance Index (World Bank LPI 2023)', 'مؤشر الأداء اللوجستي العالمي (World Bank LPI 2023)');
+  t('p2BiTitle', 'Top Maritime Partners (Q1 2026)', 'أعلى الشركاء البحريين (Q1 2026)');
+  t('p2RoadTitle', 'Overland Distance Comparison to N\'Djamena', 'المقارنة البرية نحو نجامينا (تشاد)');
+  t('whatIfTitle', 'What-If Parameters (Sabha Dry Port)', 'متغيرات المحاكاة (What-If Parameters)');
+  t('dcfChartTitle', 'Annual Net Cash Flow vs Cumulative PV ($M)', 'التدفق النقدي السنوي مقابل القيمة الحالية التراكمية (مليون دولار)');
+  t('p4Title', 'Power BI Star Schema Data Model View', 'معمارية نموذج البيانات (Power BI Star Schema Model View)');
+  t('daxTitle', 'Core DAX Measures', 'مقاييس DAX الأساسية المستخدمة في الداشبورد');
+  t('authName', 'Muayid Mustafa Fakroun', 'مؤيد مصطفى محمد فكرون');
+  t('authRole', 'Data & BI Analyst | MSc Business Informatics (Honors, MISIS)', 'محلل بيانات وذكاء أعمال | ماجستير المعلوماتية التجارية بمرتبة الشرف (MISIS)');
+
+  // Slicer labels
+  const sb = document.querySelectorAll('.slicer-btn');
+  sb[0].textContent = en ? 'All' : 'الكل';
+  sb[1].textContent = en ? 'Core Hubs' : 'موانئ محورية (Core)';
+  sb[2].textContent = en ? 'Energy' : 'موانئ طاقة';
+  sb[3].textContent = en ? 'Regional' : 'إقليمية';
+
+  // Bottom tabs
+  const tabs = document.querySelectorAll('.pbi-tab');
+  tabs[0].textContent = en ? '1. Executive & Map' : '1. النظرة التنفيذية والخريطة';
+  tabs[1].textContent = en ? '2. Vessel Calls & Indices' : '2. حركة السفن والربط العالمي';
+  tabs[2].textContent = en ? '3. Sabha Dry Port DCF' : '3. الجدوى المالية (سبها)';
+  tabs[3].textContent = en ? '4. Data Model & DAX' : '4. نموذج البيانات (DAX)';
+
+  // Charts labels
+  charts.trade.data.labels = en ? ['2024 Exports', '2025 Exports', '2025 Imports', '2025 Surplus'] : ['صادرات 2024', 'صادرات 2025', 'واردات 2025', 'فائض 2025'];
+  charts.trade.update();
+  charts.calls.data.labels = PORTS.map(p => en ? p.en : p.ar);
+  charts.calls.update();
+  charts.mix.data.labels = en ? ['Container (31%)', 'Tanker (28%)', 'General Cargo (20%)', 'Dry Bulk (16%)', 'Ro-Ro (4%)'] : ['حاويات (31%)', 'ناقلات (28%)', 'بضائع عامة (20%)', 'صب جاف (16%)', 'Ro-Ro (4%)'];
+  charts.mix.update();
+  charts.bilateral.data.labels = en ? ['Spain', 'Italy', 'France', 'India', 'UAE', 'Egypt'] : ['إسبانيا', 'إيطاليا', 'فرنسا', 'الهند', 'الإمارات', 'مصر'];
+  charts.bilateral.update();
+
+  updateCrossFilter();
+  calcDcf();
+}
+
+// ============ BOOT ============
+initCharts();
+initMap();
+updateCrossFilter();
+calcDcf();
+</script>
+</body>
+</html>
